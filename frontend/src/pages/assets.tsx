@@ -42,6 +42,7 @@ import {
 } from '@/components/ui/dialog'
 import { Badge } from '@/components/ui/badge'
 import { AssetRowContextMenu, AssetRowMenuButton, type AssetRowAction } from '@/components/asset-row-actions'
+import { AssetRenameDialog, ProviderNameHint } from '@/components/asset-rename-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DatePickerInput } from '@/components/ui/date-picker-input'
 import type { Asset, AssetGroup, AssetTransaction, AssetValue, MarketSymbolMatch, MarketSymbolQuote, PortfolioInvestedPoint } from '@/types'
@@ -409,6 +410,8 @@ export default function AssetsPage() {
   const openAddTransaction = (id: string) => setAddTxAssetId(id)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingAsset, setEditingAsset] = useState<Asset | null>(null)
+  // A synced holding's name is the one field the user owns (issue #2275).
+  const [renamingAsset, setRenamingAsset] = useState<Asset | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [pendingGrowthSave, setPendingGrowthSave] = useState<Record<string, unknown> | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(null)
@@ -1151,6 +1154,9 @@ export default function AssetsPage() {
         hint: isProviderOwned ? t('assets.syncedReadOnly') : undefined,
       },
     ]
+    if (isProviderOwned) {
+      actions.push({ key: 'rename', label: t('assets.renameAsset'), icon: Pencil, onSelect: () => setRenamingAsset(asset) })
+    }
     if (isMarketPriced) {
       actions.push({ key: 'add-transaction', label: t('assets.addTransaction'), icon: Plus, onSelect: () => openAddTransaction(asset.id) })
       if (asset.ticker && !asset.is_sold) {
@@ -2017,6 +2023,19 @@ export default function AssetsPage() {
       </>
       )}
 
+      <AssetRenameDialog
+        asset={renamingAsset}
+        saving={updateMutation.isPending}
+        onClose={() => setRenamingAsset(null)}
+        onSave={(name) => {
+          if (!renamingAsset) return
+          updateMutation.mutate(
+            { id: renamingAsset.id, name },
+            { onSuccess: () => setRenamingAsset(null) },
+          )
+        }}
+      />
+
       {/* Create/Edit Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
@@ -2028,6 +2047,7 @@ export default function AssetsPage() {
             <div className="space-y-2">
               <Label>{t('assets.name')}</Label>
               <Input value={formName} onChange={e => setFormName(e.target.value)} />
+              <ProviderNameHint asset={editingAsset} value={formName} onUse={setFormName} />
             </div>
 
             {/* Wallet picker — lets users place the asset in a specific
