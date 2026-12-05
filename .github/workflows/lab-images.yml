@@ -1,0 +1,65 @@
+# Fork only: never part of a pull request to securo-finance/securo.
+#
+# The `lab` branch is upstream main plus the fork's branches not yet merged
+# upstream. Each push builds images for the home lab, which pulls them in place
+# of ghcr.io/securo-finance/*:latest:
+#   ghcr.io/<owner>/securo-backend:lab   and   :lab-<short sha>
+#   ghcr.io/<owner>/securo-frontend:lab  and   :lab-<short sha>
+# The frontend reports "<package version>+lab.<short sha>": build metadata, so
+# the update banner still appears when a newer official release comes out.
+name: Lab images
+
+on:
+  push:
+    branches: [lab]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: lab-images
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        image: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Names and version
+        id: meta
+        run: |
+          owner="$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          short="${GITHUB_SHA::7}"
+          version="$(jq -r .version frontend/package.json)+lab.${short}"
+          echo "image=ghcr.io/${owner}/securo-${{ matrix.image }}" >> "$GITHUB_OUTPUT"
+          echo "short=${short}" >> "$GITHUB_OUTPUT"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: ./${{ matrix.image }}
+          file: ./${{ matrix.image }}/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image }}:lab
+            ${{ steps.meta.outputs.image }}:lab-${{ steps.meta.outputs.short }}
+          build-args: |
+            VITE_APP_VERSION=${{ steps.meta.outputs.version }}
+          cache-from: type=gha,scope=lab-${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=lab-${{ matrix.image }}
