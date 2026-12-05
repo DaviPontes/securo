@@ -142,6 +142,8 @@ class AssetRead(BaseModel):
     source: str = "manual"
     external_id: Optional[str] = None
     connection_id: Optional[uuid.UUID] = None
+    # The name the sync source last reported; `name` may be the user's own.
+    provider_name: Optional[str] = None
     isin: Optional[str] = None
     maturity_date: Optional[_date] = None
     group_id: Optional[uuid.UUID] = None
