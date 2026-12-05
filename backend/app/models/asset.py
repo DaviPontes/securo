@@ -77,6 +77,10 @@ class Asset(Base):
     )
     external_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     source: Mapped[str] = mapped_column(String(128), default="manual")
+    # The name the source last reported. `name` is what Securo shows; the
+    # sync refreshes it only while it still equals this, so a name the user
+    # set survives every sync (issue #2275). Null on manual assets.
+    provider_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     isin: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     maturity_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     external_metadata: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)

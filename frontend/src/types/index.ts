@@ -1828,6 +1828,8 @@ export interface Asset {
   value_count: number
   source: string
   connection_id: string | null
+  /** The name the sync source last reported; `name` may be the user's own. */
+  provider_name?: string | null
   isin: string | null
   maturity_date: string | null
   group_id: string | null

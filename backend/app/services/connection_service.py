@@ -1170,7 +1170,7 @@ async def _sync_holdings(
             # reserved key is stripped like on the active path: the last
             # valuation is older than the closure and the payload must not
             # date it.
-            existing.name = holding.name
+            _refresh_provider_name(existing, holding.name)
             withdrawn_metadata = dict(_provider_metadata(holding) or {})
             if provider_sell_date is not None:
                 withdrawn_metadata[_PROVIDER_SELL_DATE_METADATA_KEY] = provider_sell_date
@@ -1784,6 +1784,19 @@ def _holding_metadata(holding: HoldingData) -> Optional[dict]:
     return metadata or None
 
 
+def _refresh_provider_name(asset: Asset, reported: str) -> None:
+    """Record the name the provider reported, and show it unless renamed.
+
+    `name` is refreshed only while it still equals the name the provider
+    last reported (or none was recorded yet), so a name the user set
+    survives every sync (issue #2275). Wallets keep a user's rename the
+    same way: only an untouched auto-name is refreshed.
+    """
+    if asset.provider_name is None or asset.name == asset.provider_name:
+        asset.name = reported
+    asset.provider_name = reported
+
+
 async def _upsert_asset_from_holding(
     session: AsyncSession,
     asset: Optional[Asset],
@@ -1795,9 +1808,10 @@ async def _upsert_asset_from_holding(
 ) -> Asset:
     """Create or update an Asset from a HoldingData payload.
 
-    Synced fields (name, currency, quantity, purchase_price, maturity,
-    metadata) are always overwritten — the UI disables editing these on
-    synced assets. Provider-reported withdrawal is handled by the caller
+    Synced fields (currency, quantity, purchase_price, maturity, metadata)
+    are always overwritten — the UI disables editing these on synced
+    assets. The name follows the provider only until the user renames the
+    asset (`_refresh_provider_name`). Provider-reported withdrawal is handled by the caller
     via `sell_date`, not here; it sees a withdrawn holding only when the
     holding's trades show the position it closed, and its ledger then sets
     `sell_date`. It never flips `is_archived` on its own.
@@ -1810,6 +1824,7 @@ async def _upsert_asset_from_holding(
             source=source,
             external_id=holding.external_id,
             name=holding.name,
+            provider_name=holding.name,
             type=holding.asset_type or "investment",
             currency=holding.currency,
             units=holding.quantity,
@@ -1825,8 +1840,7 @@ async def _upsert_asset_from_holding(
         await session.flush()
         return asset
 
-    # Fields Pluggy consistently returns — safe to overwrite each sync.
-    asset.name = holding.name
+    _refresh_provider_name(asset, holding.name)
     # A type the provider names replaces only the generic default: a type
     # the user picked stays.
     if holding.asset_type and asset.type == "investment":
