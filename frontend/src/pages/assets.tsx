@@ -410,7 +410,6 @@ export default function AssetsPage() {
   const openAddTransaction = (id: string) => setAddTxAssetId(id)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingAsset, setEditingAsset] = useState<Asset | null>(null)
-  // A synced holding's name is the one field the user owns (issue #2275).
   const [renamingAsset, setRenamingAsset] = useState<Asset | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [pendingGrowthSave, setPendingGrowthSave] = useState<Record<string, unknown> | null>(null)
