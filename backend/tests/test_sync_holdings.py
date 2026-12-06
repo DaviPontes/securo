@@ -1040,3 +1040,113 @@ async def test_market_priced_holding_keeps_the_provider_date_until_it_has_a_quot
     assert read is not None
     assert read.current_value == 1200.0
     assert read.provider_value_date is None
+
+
+# ---------------------------------------------------------------------------
+# A name the user sets survives the sync (issue #2275).
+# ---------------------------------------------------------------------------
+
+
+async def _sync(session: AsyncSession, user: User, connection: BankConnection) -> None:
+    assert connection.credentials is not None
+    await _sync_holdings(session, user.id, connection, connection.credentials)
+    await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_an_untouched_name_follows_the_provider(
+    session: AsyncSession, test_user: User, mock_connection: BankConnection
+):
+    _MockProvider._holdings = [_holding(name="CDB - BANCO BTG PACTUAL S.A.")]
+    await _sync(session, test_user, mock_connection)
+    [asset] = await _assets_for(session, test_user)
+    assert asset.name == "CDB - BANCO BTG PACTUAL S.A."
+    assert asset.provider_name == "CDB - BANCO BTG PACTUAL S.A."
+
+    _MockProvider._holdings = [_holding(name="CDB BTG 2027")]
+    await _sync(session, test_user, mock_connection)
+    await session.refresh(asset)
+    assert asset.name == "CDB BTG 2027"
+    assert asset.provider_name == "CDB BTG 2027"
+
+
+@pytest.mark.asyncio
+async def test_a_renamed_asset_keeps_its_name_on_every_sync(
+    session: AsyncSession, test_user: User, mock_connection: BankConnection
+):
+    _MockProvider._holdings = [_holding(name="DEBENTURES - BANCO BTG PACTUAL S.A.")]
+    await _sync(session, test_user, mock_connection)
+    [asset] = await _assets_for(session, test_user)
+    asset.name = "Debênture Localiza 2029"
+    await session.commit()
+
+    await _sync(session, test_user, mock_connection)
+    await session.refresh(asset)
+    assert asset.name == "Debênture Localiza 2029"
+
+    # The provider's own rename is still recorded, and the user's name stays.
+    _MockProvider._holdings = [_holding(name="DEBENTURES - BTG PACTUAL")]
+    await _sync(session, test_user, mock_connection)
+    await session.refresh(asset)
+    assert asset.name == "Debênture Localiza 2029"
+    assert asset.provider_name == "DEBENTURES - BTG PACTUAL"
+
+    read = await get_asset(session, asset.id, asset.workspace_id)
+    assert read is not None
+    assert read.name == "Debênture Localiza 2029"
+    assert read.provider_name == "DEBENTURES - BTG PACTUAL"
+
+
+@pytest.mark.asyncio
+async def test_a_renamed_asset_keeps_its_name_when_withdrawn(
+    session: AsyncSession, test_user: User, mock_connection: BankConnection
+):
+    _MockProvider._holdings = [_holding(name="CRI - TRUE ADMINISTRADORA")]
+    await _sync(session, test_user, mock_connection)
+    [asset] = await _assets_for(session, test_user)
+    asset.name = "CRI Even"
+    await session.commit()
+
+    _MockProvider._holdings = [
+        _holding(name="CRI - TRUE ADMINISTRADORA", current_value=Decimal("0"), is_withdrawn=True)
+    ]
+    await _sync(session, test_user, mock_connection)
+    await session.refresh(asset)
+    assert asset.sell_date is not None
+    assert asset.name == "CRI Even"
+
+
+@pytest.mark.asyncio
+async def test_a_name_set_back_to_the_providers_follows_it_again(
+    session: AsyncSession, test_user: User, mock_connection: BankConnection
+):
+    _MockProvider._holdings = [_holding(name="CDB - ITAU UNIBANCO S.A.")]
+    await _sync(session, test_user, mock_connection)
+    [asset] = await _assets_for(session, test_user)
+    asset.name = "CDB Itaú 2026"
+    await session.commit()
+    asset.name = "CDB - ITAU UNIBANCO S.A."
+    await session.commit()
+
+    _MockProvider._holdings = [_holding(name="CDB ITAU")]
+    await _sync(session, test_user, mock_connection)
+    await session.refresh(asset)
+    assert asset.name == "CDB ITAU"
+
+
+@pytest.mark.asyncio
+async def test_an_asset_with_no_recorded_provider_name_takes_the_providers(
+    session: AsyncSession, test_user: User, mock_connection: BankConnection
+):
+    """A row the migration did not stamp behaves as before: the sync names it."""
+    _MockProvider._holdings = [_holding(name="CDB NU")]
+    await _sync(session, test_user, mock_connection)
+    [asset] = await _assets_for(session, test_user)
+    asset.provider_name = None
+    asset.name = "Older name"
+    await session.commit()
+
+    await _sync(session, test_user, mock_connection)
+    await session.refresh(asset)
+    assert asset.name == "CDB NU"
+    assert asset.provider_name == "CDB NU"

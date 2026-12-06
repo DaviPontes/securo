@@ -1828,6 +1828,7 @@ export interface Asset {
   value_count: number
   source: string
   connection_id: string | null
+  provider_name?: string | null
   isin: string | null
   maturity_date: string | null
   group_id: string | null

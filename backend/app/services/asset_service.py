@@ -233,6 +233,7 @@ def _asset_to_read(
         source=asset.source,
         external_id=asset.external_id,
         connection_id=asset.connection_id,
+        provider_name=asset.provider_name,
         isin=asset.isin,
         maturity_date=asset.maturity_date,
         group_id=asset.group_id,
